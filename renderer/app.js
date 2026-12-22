@@ -459,11 +459,13 @@ $('stopBtn').onclick = async () => { await api.stopTest(); logLocal('warn', T('s
 function shake(el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
 
 /* =============================== ANALYSIS =============================== */
+let pingedVersion = '';
 $('pingBtn').onclick = async () => {
   const box = $('pingResult'); box.hidden = false;
   box.innerHTML = `<div class="ping-loading">${T('ping_pinging')}</div>`;
   const r = await api.pingServer({ host: $('aHost').value, port: $('aPort').value });
   if (!r || r.error) { box.innerHTML = `<div class="ping-bad">✕ ${T('ping_fail')}${r && r.error ? ' — ' + r.error : ''}</div>`; return; }
+  pingedVersion = r.versionName || '';
   if (r.serverType && r.serverType !== 'unknown') { $('aType').value = r.serverType; }
   const rows = [
     ['ping_type', (r.serverType || '?') + (r.serverType && r.serverType !== 'unknown' ? ` — ${T('ping_detected')}` : '')],
@@ -553,6 +555,7 @@ async function doAdvise() {
     tps: parsed.tps && parsed.tps.s5 != null ? parsed.tps.s5 : null,
     mspt: parsed.mspt && (parsed.mspt.max != null ? parsed.mspt.max : parsed.mspt.median) != null
       ? (parsed.mspt.max != null ? parsed.mspt.max : parsed.mspt.median) : null,
+    mcVersion: (sparkResult && sparkResult.mcVersion) || pingedVersion,
     entities: sparkResult ? sparkResult.entities : null,
     hotMethod: hot
   };

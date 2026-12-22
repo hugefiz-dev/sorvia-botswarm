@@ -85,6 +85,16 @@ function parseSparkText(text) {
 }
 
 // severity: 3 critical, 2 high, 1 medium, 0 tip
+// 1.21.6 brought the locator bar: whenever a player moves, the server walks
+// through all the others to update their bars. The cost grows with the square of
+// the player count (200 bots on a test server: 173 ms per tick with it, 21 without).
+function hasLocatorBar(version) {
+  const m = String(version || '').match(/(\d+)\.(\d+)(?:\.(\d+))?/);
+  if (!m) return false;
+  const [major, minor, patch] = [+m[1], +m[2], +m[3] || 0];
+  return major > 1 || minor > 21 || (minor === 21 && patch >= 6);
+}
+
 function advise(input) {
   const i = input || {};
   const type = (i.serverType || 'unknown').toLowerCase();
@@ -251,6 +261,14 @@ function advise(input) {
       '/spark profiler --timeout 120');
   }
 
+  // --- Locator bar (1.21.6+) ---
+  const waypointsHot = !!(i.hotMethod && /waypoint/i.test(i.hotMethod.label || ''));
+  if (waypointsHot || (hasLocatorBar(i.mcVersion) && players >= 40)) {
+    add(waypointsHot || players >= 100 ? 3 : 2, 'network', 'Turn off the locator bar',
+      `Since 1.21.6 every step a player takes makes the server update a waypoint for every other player, so the cost grows with the square of the player count. ${waypointsHot ? 'It is the hottest code in your profile.' : `With ~${players} players it can be the largest single item in your tick time.`} Players only lose the small direction markers above the hotbar.`,
+      '/gamerule locator_bar false   (1.21.6 – 1.21.10: /gamerule locatorBar false)');
+  }
+
   // --- General good practice ---
   add(0, 'monitor', 'Keep profiling with Spark',
     'Run /spark profiler during your bot test, then /spark tps and /spark health after. Compare before/after each change so you know what actually helped.',
@@ -266,4 +284,4 @@ function advise(input) {
   return s;
 }
 
-module.exports = { detectServerType, parseSparkText, advise };
+module.exports = { detectServerType, parseSparkText, advise, hasLocatorBar };

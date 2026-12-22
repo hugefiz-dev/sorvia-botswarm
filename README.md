@@ -11,7 +11,7 @@ Then paste your **Spark** report and get a ranked list of what is actually slowi
 
 <br />
 
-![version](https://img.shields.io/badge/version-1.2.6-ff7a18?style=for-the-badge)
+![version](https://img.shields.io/badge/version-1.2.7-ff7a18?style=for-the-badge)
 ![license](https://img.shields.io/badge/license-MIT-46d18a?style=for-the-badge)
 ![platform](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-3d8bff?style=for-the-badge)
 
@@ -55,7 +55,8 @@ Build a swarm, give it a script, press start.
 - **Scenario tree** you assemble by hand — drag, or use the ▴ ▾ buttons
 - **Undo / redo** with <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd>
 - **Live Update** — change the script mid-test without dropping a single bot
-- Real pathfinding: bots hop ledges, cross gaps, route around trees
+- Bots that move like players: smooth turns, no stop-and-think, and they hop
+  ledges, jump gaps, climb ladders and route around trees
 - Live console, batched so 1000 bots can't drown the UI
 
 </td>
@@ -105,10 +106,10 @@ That's it for a dev run. For a real install, build a package:
 
 | Target | Command | You get |
 |---|---|---|
-| 🪟 **Windows installer** | `npm run dist:win` | `dist/Sorvia-BotSwarm-1.2.6-setup.exe` |
-| 🪟 **Windows portable** | `npm run dist:win-portable` | `dist/Sorvia-BotSwarm-1.2.6-portable.exe` |
-| 🐧 **Linux** | `npm run dist:linux` | `dist/Sorvia-BotSwarm-1.2.6.AppImage` |
-| 🍎 **macOS** | `npm run dist:mac` | `dist/Sorvia-BotSwarm-1.2.6.dmg` |
+| 🪟 **Windows installer** | `npm run dist:win` | `dist/Sorvia-BotSwarm-1.2.7-setup.exe` |
+| 🪟 **Windows portable** | `npm run dist:win-portable` | `dist/Sorvia-BotSwarm-1.2.7-portable.exe` |
+| 🐧 **Linux** | `npm run dist:linux` | `dist/Sorvia-BotSwarm-1.2.7.AppImage` |
+| 🍎 **macOS** | `npm run dist:mac` | `dist/Sorvia-BotSwarm-1.2.7.dmg` |
 
 On Windows there is a one-click helper too: run **`build-win.bat`**.
 
@@ -144,8 +145,8 @@ installer above is still faster.
 **Linux — AppImage**
 
 ```bash
-chmod +x dist/Sorvia-BotSwarm-1.2.6.AppImage
-./dist/Sorvia-BotSwarm-1.2.6.AppImage
+chmod +x dist/Sorvia-BotSwarm-1.2.7.AppImage
+./dist/Sorvia-BotSwarm-1.2.7.AppImage
 ```
 
 Hitting a FUSE error on a newer distro? Run with `--appimage-extract-and-run`, install
@@ -229,12 +230,14 @@ Where none of it is available the window simply stays solid and the console expl
   set it to `0` and they all pile in at once.
 - **Resilience** — bots auto-respawn on death (restarting their scenario from the top) and
   reconnect with exponential backoff when a connection drops.
-- **Movement that scales.** Pathfinding is CPU-bound and shares a thread with every bot's physics,
-  so the budget scales with the swarm: up to 25 bots search with the full budget and behave like a
-  single well-behaved client; bigger runs cap how many bots search at once and how long each
-  search slice runs, so the shared loop never stalls. Bots walk in short legs **inside the chunks
-  the server actually sent** — never into unloaded terrain — and nudge themselves free when a leg
-  leaves them stuck.
+- **Movement that scales.** Bots run on worker threads of their own (one per 50 bots, up to 8), so
+  a big swarm never stalls the window and the window never stalls a bot. The next stretch of a route
+  is planned while the current one is still being walked, so bots don't stop to think, and every bot
+  is stepped on a drift-free 50 ms clock that lines itself up with the server's own ticks. Bots stay
+  **inside the chunks the server actually sent** and work themselves free if they get stuck.
+- **Your server gets the load, your PC doesn't.** Packets a bot has no use for (other players'
+  movement, particles, sounds) are thrown away before they are decoded, and bots standing in the
+  same area share one copy of the terrain. The server still sends every byte.
 - **Resource packs are confirmed without downloading.** Bots report the pack as
   *accepted → downloaded → loaded*, so servers that hold every player on a loading screen until
   the pack is confirmed let the swarm through — without 1000 bots fetching a file none of them
@@ -269,8 +272,8 @@ Where none of it is available the window simply stays solid and the console expl
 | Library | Job |
 |---|---|
 | **[Electron](https://www.electronjs.org/) 44** | Desktop shell + UI |
-| **[mineflayer](https://github.com/PrismarineJS/mineflayer)** | The bot client engine — loaded lazily on first test, runs in the main process |
-| **[mineflayer-pathfinder](https://github.com/PrismarineJS/mineflayer-pathfinder)** | Obstacle-avoiding movement behind **Roam** and **Go to coords** (always on) |
+| **[mineflayer](https://github.com/PrismarineJS/mineflayer)** | The bot client engine — loaded lazily on first test, runs on worker threads |
+| **[prismarine-physics](https://github.com/PrismarineJS/prismarine-physics)** | Gravity, collisions and jumping, modelled on the vanilla client |
 | **[minecraft-protocol](https://github.com/PrismarineJS/node-minecraft-protocol)** | Server ping, and the authoritative list of connectable versions |
 | **[protobufjs](https://github.com/protobufjs/protobuf.js)** | Decodes Spark profiler reports |
 
@@ -303,7 +306,17 @@ sorvia-botswarm/
 ├─ src/                  # Electron main process (Node, privileged)
 │  ├─ main.js            # window, IPC, settings, per-platform glass setup
 │  ├─ preload.js         # the secure contextBridge API — the only renderer↔main channel
-│  ├─ bot-manager.js     # the swarm engine: joins, scenarios, respawn, reconnect, caps
+│  ├─ bot-manager.js     # coordinates a test: caps, joins, totals, duration, bot threads
+│  ├─ engine/            # what runs on the bot threads
+│  │  ├─ worker.js       #   thread entry point
+│  │  ├─ swarm.js        #   connect, respawn, reconnect, scenarios
+│  │  ├─ net.js          #   packet filter and shared chunks
+│  │  ├─ world.js        #   fast terrain lookups
+│  │  ├─ ticker.js       #   the 50 ms clock, aligned with the server
+│  │  ├─ body.js         #   physics, looking around, position packets
+│  │  ├─ pathfind.js     #   route search
+│  │  ├─ mover.js        #   walks a route
+│  │  └─ pilot.js        #   decides where to go next (roam, go to coords)
 │  ├─ versions.js        # connectable versions ∩ Mojang manifest
 │  ├─ advisor.js         # Spark text parsing + rules-based advice
 │  ├─ spark-fetch.js     # downloads + decodes /spark profiler reports
@@ -336,8 +349,9 @@ sorvia-botswarm/
   `https://spark-usercontent.lucko.me/<code>`; everything else runs locally. Heap-only and
   health-only links can't be used for advice.
 - **Advice text is English** (config keys are universal anyway); the UI is TR / EN.
-- **Movement feels heavy?** Lower the roam radius or the bot count — pathfinding shares a thread
-  with every bot's physics.
+- **Ping climbs with many bots?** On 1.21.6 and newer, try `/gamerule locator_bar false` first
+  (`locatorBar` before 1.21.11). The locator bar makes the server do work for every pair of players:
+  200 bots on a flat test world took 173 ms per tick with it and 21 ms without.
 - **Linux without desktop effects** — if a see-through window ends up unreadable, quit the app and
   start it once with `--opaque` (or set `SORVIA_OPAQUE=1`) and it comes up solid. Quit the running
   copy first: a second launch only focuses the open window.

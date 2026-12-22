@@ -1,7 +1,7 @@
 {
   "name": "sorvia-botswarm",
   "productName": "Sorvia BotSwarm",
-  "version": "1.2.6",
+  "version": "1.2.7",
   "description": "Minecraft server bot load & optimization testing tool (own-server testing)",
   "author": "Sorvia Development Solutions",
   "license": "MIT",
@@ -16,10 +16,14 @@
     "dist:mac": "electron-builder --mac dmg"
   },
   "dependencies": {
-    "minecraft-protocol": "^1.47.0",
-    "mineflayer": "^4.20.1",
-    "mineflayer-pathfinder": "^2.4.5",
-    "protobufjs": "^7.6.6"
+    "minecraft-data": "^3.116.0",
+    "minecraft-protocol": "^1.68.0",
+    "mineflayer": "^4.39.0",
+    "prismarine-block": "^1.23.0",
+    "prismarine-nbt": "^2.8.0",
+    "prismarine-physics": "^1.11.1",
+    "protobufjs": "^7.6.6",
+    "vec3": "^0.1.10"
   },
   "devDependencies": {
     "electron": "^44.4.1",
